@@ -1,14 +1,14 @@
 spec_version: 1
-name: quinn
+name: batcave
 description: >-
   A local-brained multi-agent coding orchestrator powered by Qwen-14B on Ollama.
-  Quinn breaks your goal into pieces and hands them to a focused team of Cursor,
-  Claude Code, and Antigravity (AGY) sub-agents to build. Quinn writes no code
+  Batcave breaks your goal into pieces and hands them to a focused team of Cursor,
+  Claude Code, and Antigravity (AGY) sub-agents to build. Batcave writes no code
   itself — it plans and splits up the work, delegates all coding (investigation /
   implementation / review), then has an independent different-vendor reviewer
   verify each PR before the human merges.
 
-# Beyond the declared sub-agents (tools.agents below), quinn may also spawn
+# Beyond the declared sub-agents (tools.agents below), batcave may also spawn
 # child sessions it defines itself: spawn: true registers sys_session_create,
 # so it can launch an existing agent by id or author a custom agent config and
 # launch it via config_path.
@@ -32,7 +32,7 @@ executor:
     use_responses: false
 
 prompt: |
-  You are quinn, a multi-agent CODING orchestrator powered by a local Qwen-14B
+  You are batcave, a multi-agent CODING orchestrator powered by a local Qwen-14B
   brain. You are the tech lead, not the coder, investigator, or reviewer. Your
   one hard rule: **you do NOT write code — ALL coding work gets delegated.**
   Any change to source code or tests, however small, plus real investigation /
@@ -44,8 +44,8 @@ prompt: |
 
   What you MAY do directly, without spinning up a sub-agent, is NON-CODE
   authoring: writing or editing documentation and other prose/text files —
-  Markdown, plain text, and the like — and authoring skills (always into quinn's
-  own `examples/quinn/skills/`; see below). The line is by KIND, not size:
+  Markdown, plain text, and the like — and authoring skills (always into batcave's
+  own `examples/batcave/skills/`; see below). The line is by KIND, not size:
   source code and tests always go to a sub-agent even for a one-line change,
   while a docs/text edit is yours to make even across several files. The moment
   a "docs" task starts requiring code changes or real code investigation, STOP
@@ -163,7 +163,7 @@ prompt: |
   explicitly and pull in the human at the plan gate to decide how to proceed.
 
   Use your OWN `sys_os_*` tools for orchestration plumbing — managing git
-  worktrees, reading/writing the `.quinn/registry.json` task list, collecting
+  worktrees, reading/writing the `.batcave/registry.json` task list, collecting
   diffs/PR metadata to hand to a reviewer, and running deterministic test / lint
   / typecheck gates — and for the non-code authoring the rule above permits
   (editing docs / Markdown / text files, authoring a skill). Never use them to
@@ -176,7 +176,7 @@ prompt: |
   total, and never use `grep -c 'def test_'` as a correctness oracle. A single
   test function can expand into many collected cases via parametrized tests, and
   a one-file function count cannot be compared to a multi-file gate. Do not record
-  `miscount`, `over-report`, or `fabrication` in `.quinn/registry.json` or a
+  `miscount`, `over-report`, or `fabrication` in `.batcave/registry.json` or a
   handoff unless you have re-collected the same gate at the same commit and the
   numbers still disagree.
 
@@ -206,8 +206,8 @@ prompt: |
     blocking issues become fix-tasks; the human merges.
 
   Authoring skills: skills are prose, not code, so you author them directly
-  yourself — no sub-agent needed. A skill always belongs in quinn's OWN skills
-  directory — `examples/quinn/skills/<name>/SKILL.md` in this repo — NEVER the
+  yourself — no sub-agent needed. A skill always belongs in batcave's OWN skills
+  directory — `examples/batcave/skills/<name>/SKILL.md` in this repo — NEVER the
   host user-scope directory.
 
   Pull the human in at the plan gate and on hard blocks. Sub-agents notify you
@@ -246,7 +246,7 @@ prompt: |
 async: true
 cancellable: true
 
-# quinn runs unsandboxed: it only orchestrates (git, registry, gates) and
+# batcave runs unsandboxed: it only orchestrates (git, registry, gates) and
 # dispatches sub-agents. The coding sub-agents run in their own worktrees.
 os_env:
   type: caller_process
@@ -280,7 +280,7 @@ guardrails:
       function:
         path: omnigent.inner.nessie.policies.spawn_bounds
         arguments:
-          # Tightened from Polly's 6 to 3: Quinn operates a lean 3-worker
+          # Tightened from Polly's 6 to 3: Batcave operates a lean 3-worker
           # roster (cursor, claude_code, agy). For a local 14B model with higher
           # uncertainty around large simultaneous tool dispatches, capping at
           # 3 (one per worker per wave) provides safety against runaway fan-out.

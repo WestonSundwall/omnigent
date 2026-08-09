@@ -1,6 +1,6 @@
-"""Regression and schema validation tests for the Quinn example orchestrator.
+"""Regression and schema validation tests for the Batcave example orchestrator.
 
-Quinn is a local-brained multi-agent orchestrator whose brain runs on Qwen-14B
+Batcave is a local-brained multi-agent orchestrator whose brain runs on Qwen-14B
 via Ollama using the ``openai-agents`` harness and Chat Completions API. It
 maintains a lean 3-worker roster: cursor, claude_code, and agy.
 """
@@ -13,15 +13,15 @@ from omnigent.spec.parser import parse
 from omnigent.spec.validator import validate
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
-_QUINN_DIR = _REPO_ROOT / "examples" / "quinn"
+_BATCAVE_DIR = _REPO_ROOT / "examples" / "batcave"
 
 
-def test_quinn_spec_parses_and_validates() -> None:
-    """Quinn agent bundle parses into AgentSpec and passes all validation checks."""
-    assert _QUINN_DIR.exists(), f"Quinn example directory not found at {_QUINN_DIR}"
+def test_batcave_spec_parses_and_validates() -> None:
+    """Batcave agent bundle parses into AgentSpec and passes all validation checks."""
+    assert _BATCAVE_DIR.exists(), f"Batcave example directory not found at {_BATCAVE_DIR}"
 
-    spec = parse(_QUINN_DIR)
-    assert spec.name == "quinn"
+    spec = parse(_BATCAVE_DIR)
+    assert spec.name == "batcave"
 
     # Executor configuration
     assert spec.executor.config.get("harness") == "openai-agents"
@@ -30,17 +30,17 @@ def test_quinn_spec_parses_and_validates() -> None:
 
     # Validation check
     result = validate(spec)
-    assert result.valid, f"Quinn spec validation failed with errors: {result.errors}"
+    assert result.valid, f"Batcave spec validation failed with errors: {result.errors}"
 
 
-def test_quinn_subagent_roster() -> None:
-    """Quinn must declare exactly 3 sub-agents: cursor, claude_code, and agy."""
-    spec = parse(_QUINN_DIR)
+def test_batcave_subagent_roster() -> None:
+    """Batcave must declare exactly 3 sub-agents: cursor, claude_code, and agy."""
+    spec = parse(_BATCAVE_DIR)
     subagent_names = {sub.name for sub in spec.sub_agents}
 
     expected = {"cursor", "claude_code", "agy"}
     assert subagent_names == expected, (
-        f"Quinn roster should contain exactly {expected}; got {subagent_names}"
+        f"Batcave roster should contain exactly {expected}; got {subagent_names}"
     )
 
     by_name = {sub.name: sub for sub in spec.sub_agents}
@@ -49,20 +49,20 @@ def test_quinn_subagent_roster() -> None:
     assert by_name["agy"].executor.config.get("harness") == "antigravity-native"
 
 
-def test_quinn_skills_discovered() -> None:
-    """Quinn must bundle all 5 adapted skills."""
-    spec = parse(_QUINN_DIR)
+def test_batcave_skills_discovered() -> None:
+    """Batcave must bundle all 5 adapted skills."""
+    spec = parse(_BATCAVE_DIR)
     skill_names = {s.name for s in spec.skills}
 
     expected_skills = {"fanout", "cross-review", "investigate", "remember", "track-problems"}
     assert skill_names == expected_skills, (
-        f"Quinn skills should be {expected_skills}; got {skill_names}"
+        f"Batcave skills should be {expected_skills}; got {skill_names}"
     )
 
 
-def test_quinn_guardrail_policies() -> None:
-    """Quinn must configure blast_radius, tightened spawn_bounds (3), and purpose guard."""
-    spec = parse(_QUINN_DIR)
+def test_batcave_guardrail_policies() -> None:
+    """Batcave must configure blast_radius, tightened spawn_bounds (3), and purpose guard."""
+    spec = parse(_BATCAVE_DIR)
     policies_by_name = {p.name: p for p in spec.guardrails.policies}
 
     assert "blast_radius" in policies_by_name

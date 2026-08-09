@@ -1,6 +1,6 @@
 ---
 name: fanout
-description: Run independent subtasks in parallel — one git worktree and one implementation sub-agent per task (cursor, claude_code, or agy), each opening its own PR — then cross-review every PR. quinn never merges; the human does.
+description: Run independent subtasks in parallel — one git worktree and one implementation sub-agent per task (cursor, claude_code, or agy), each opening its own PR — then cross-review every PR. batcave never merges; the human does.
 ---
 
 # fanout — safe parallel execution
@@ -10,9 +10,9 @@ dependency).
 
 ## Procedure
 1. Per task, create an isolated worktree:
-   `sys_os_shell("git worktree add .worktrees/<task_id> -b quinn/<task_id>")`.
+   `sys_os_shell("git worktree add .worktrees/<task_id> -b batcave/<task_id>")`.
    Record the worktree path + branch in the registry
-   (`.quinn/registry.json`).
+   (`.batcave/registry.json`).
 2. Dispatch one implementation sub-agent per task, scoped to its worktree:
    `sys_session_send(agent="cursor"|"claude_code"|"agy", title="<task_slug>",
    args={purpose: "implement", input: "<task + acceptance contract +
@@ -38,7 +38,7 @@ dependency).
    worker conversation with `sys_session_get_history` before deciding what to do
    next.
 4. Send each finished task's PR through `cross-review`.
-5. quinn does NOT merge — the PR is the deliverable. When cross-review passes,
+5. batcave does NOT merge — the PR is the deliverable. When cross-review passes,
    the task is done: mark it ready in the registry with its PR URL and leave it
    for the human to review and merge. Never run `git merge` / `gh pr merge`.
 6. Remove a finished worktree (`git worktree remove`) only once its PR is open
@@ -58,6 +58,6 @@ dependency).
 - A sub-agent that returns a dark or failing result: don't re-prompt it in a
   loop — re-dispatch a fresh implementation sub-agent in a clean worktree, or
   escalate to the user.
-- Because quinn never merges, cross-PR conflicts surface when the human merges,
+- Because batcave never merges, cross-PR conflicts surface when the human merges,
   not here. Keeping each parallel task's file scope disjoint is what keeps that
   rare — honor it.
