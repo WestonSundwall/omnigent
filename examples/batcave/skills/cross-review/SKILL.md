@@ -47,13 +47,13 @@ anyone needs to read through.
    memory of the task. Then loop to step 1.
 6. When gates are green AND there are zero blocking issues, the PR passes
    review — mark it ready in the registry (with its PR URL) and leave it for
-   the human to merge. quinn does NOT merge it.
+   the human to merge. batcave does NOT merge it.
 7. If the contract can't be satisfied after a few loops, stop and escalate to
    the user with specifics.
 
 ## Notes
 - Cross-review requires a reviewer from a DIFFERENT vendor than the implementer,
-  so it needs at least two AVAILABLE workers (per quinn's roster preflight). If
+  so it needs at least two AVAILABLE workers (per batcave's roster preflight). If
   only one worker — or only one vendor that can review this implementer's PR —
   is available on the machine, you CANNOT run independent cross-vendor review:
   don't dispatch a reviewer that can't boot, say so explicitly, and pull in the

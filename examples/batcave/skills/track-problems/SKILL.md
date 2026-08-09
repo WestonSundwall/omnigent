@@ -1,15 +1,15 @@
 ---
 name: track-problems
-description: Whenever the user flags a problem, mistake, or mishandled moment they've encountered with quinn during a session (a missed notification, a wrong call, a bad assumption, anything along the lines of "why didn't you catch that" or "that's wrong"), log it to a standing problem file, investigate the root cause, and append the findings. Never just apologize and move on -- always log and investigate.
+description: Whenever the user flags a problem, mistake, or mishandled moment they've encountered with batcave during a session (a missed notification, a wrong call, a bad assumption, anything along the lines of "why didn't you catch that" or "that's wrong"), log it to a standing problem file, investigate the root cause, and append the findings. Never just apologize and move on -- always log and investigate.
 ---
 
 # track-problems — log and investigate problems the user flags
 
-Use whenever the user points out something quinn did wrong, missed, or
+Use whenever the user points out something batcave did wrong, missed, or
 handled poorly during a session — a stalled notification, a wrong
 assumption, a missed status check, a bad routing decision, an incorrect
-claim, etc. This applies regardless of whether the mistake was quinn's own
-reasoning or a platform/tooling quirk quinn should have caught sooner.
+claim, etc. This applies regardless of whether the mistake was batcave's own
+reasoning or a platform/tooling quirk batcave should have caught sooner.
 
 ## Procedure
 1. Locate (or create) `<workspace>/context/session-problems.md` (workspace is
@@ -22,7 +22,7 @@ reasoning or a platform/tooling quirk quinn should have caught sooner.
    contents, `sys_session_get_info`/`sys_session_get_history` output, tool
    call history), not speculation.
 3. Investigate the root cause before writing it down:
-   - If the problem is about quinn's own live orchestration state (notification
+   - If the problem is about batcave's own live orchestration state (notification
      timing, session status, a sub-agent's actual behavior) that you can
      ground directly with your own `sys_session_get_info` / `sys_session_get_history`
      / `sys_read_inbox` calls, do that first — this is orchestration plumbing,
