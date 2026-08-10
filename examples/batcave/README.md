@@ -13,7 +13,7 @@ Batcave writes no code directly — it plans the decomposition, isolates tasks i
 
 - **Harness:** `openai-agents` — Speaks standard OpenAI chat-completions / function-calling HTTP directly from Omnigent's in-process executor (`omnigent/inner/openai_agents_sdk_executor.py`), matching Ollama's native `/v1/chat/completions` protocol without requiring an external proxy or protocol translation bridge.
 - **Chat Completions Mode:** Configured with `use_responses: false` to force standard Chat Completions format (rather than the Responses API).
-- **Model Tag Pinning:** Pinned via `executor.model: qwen14b-orchestrator` in `config.yaml`, targeting a custom Ollama Modelfile.
+- **Model Tag Pinning:** Pinned via `executor.model: qwen-14b-orchestrator` in `config.yaml`, targeting a custom Ollama Modelfile.
 - **Lean Tool Surface:** Kept deliberately lean (core `sys_session_*`, `sys_read_inbox`, `sys_cancel_task`, and `sys_os_*` tools only) to maximize tool-calling accuracy for a 14B parameter model.
 - **Tightened Concurrency Bounds:** Guardrail policy `spawn_bounds` caps turn dispatches at 3 (matching the 3-worker roster size) to prevent runaway parallel fan-out.
 
@@ -42,7 +42,7 @@ PARAMETER num_ctx 32768
 ```
 Create the model tag in Ollama:
 ```bash
-ollama create qwen14b-orchestrator -f Modelfile
+ollama create qwen-14b-orchestrator -f Modelfile
 ```
 
 ### 2. Provider Configuration

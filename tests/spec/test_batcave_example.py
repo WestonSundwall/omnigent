@@ -25,7 +25,7 @@ def test_batcave_spec_parses_and_validates() -> None:
 
     # Executor configuration
     assert spec.executor.config.get("harness") == "openai-agents"
-    assert spec.executor.model == "qwen14b-orchestrator"
+    assert spec.executor.model == "qwen-14b-orchestrator"
     assert str(spec.executor.config.get("use_responses")).lower() in {"false", "0"}
 
     # Validation check
