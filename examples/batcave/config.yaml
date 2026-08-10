@@ -25,11 +25,22 @@ spawn: true
 executor:
   type: omnigent
   model: qwen14b-orchestrator
+  auth:
+    type: provider
+    name: ollama
   config:
     harness: openai-agents
     # Forces standard Chat Completions (/v1/chat/completions) rather than the
     # Responses API, matching Ollama's native endpoint behavior.
     use_responses: false
+    # Bounded retry/timeout for a LOCAL Ollama endpoint: a dead or hung
+    # server is not worth retrying (unlike a flaky remote API), and a hung
+    # generation should not pin the GPU indefinitely. Without these, the
+    # openai-agents harness fell back to the OpenAI SDK's own defaults
+    # (max_retries=7, no per-request timeout) — a hung local generation
+    # pinned the GPU through 7 stacked retries with no way to time out.
+    max_retries: 1
+    timeout_per_request_s: 120
 
 prompt: |
   You are batcave, a multi-agent CODING orchestrator powered by a local Qwen-14B

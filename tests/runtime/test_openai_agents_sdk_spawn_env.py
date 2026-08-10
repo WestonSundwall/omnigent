@@ -50,6 +50,8 @@ def _make_spec(
     profile: str | None = None,
     use_responses: object | None = None,
     auth: ApiKeyAuth | DatabricksAuth | None = None,
+    max_retries: object | None = None,
+    timeout_per_request_s: object | None = None,
 ) -> AgentSpec:
     """
     Build a minimal openai-agents :class:`AgentSpec` for the
@@ -64,6 +66,11 @@ def _make_spec(
         supplies this as a string, while direct callers may provide a bool.
     :param auth: Typed auth object placed on ``spec.executor.auth``;
         ``None`` omits it (harness falls back to legacy/env-var paths).
+    :param max_retries: ``spec.executor.config["max_retries"]``; ``None``
+        omits it. The real parser stringifies scalar config values, so
+        tests exercise both native (``1``) and string (``"1"``) forms.
+    :param timeout_per_request_s: ``spec.executor.config["timeout_per_request_s"]``;
+        ``None`` omits it.
     :returns: A populated :class:`AgentSpec`.
     """
     config: dict[str, object] = {"harness": "openai-agents"}
@@ -73,6 +80,10 @@ def _make_spec(
         config["profile"] = profile
     if use_responses is not None:
         config["use_responses"] = use_responses
+    if max_retries is not None:
+        config["max_retries"] = max_retries
+    if timeout_per_request_s is not None:
+        config["timeout_per_request_s"] = timeout_per_request_s
     return AgentSpec(
         spec_version=1,
         name="test-openai-agents",
@@ -511,3 +522,122 @@ def test_api_key_auth_without_base_url_omits_base_url_env_var() -> None:
 
     assert env["HARNESS_OPENAI_AGENTS_API_KEY"] == "sk-test-000"
     assert "HARNESS_OPENAI_AGENTS_GATEWAY_BASE_URL" not in env
+
+
+# ---------------------------------------------------------------------------
+# executor.config.max_retries / .timeout_per_request_s → HARNESS_OPENAI_AGENTS_RETRY_POLICY
+#
+# Motivated by the batcave GPU-hang incident: the openai-agents harness
+# always fell back to the OpenAI SDK's own defaults (max_retries=7, no
+# per-request timeout) because no retry/timeout config ever reached the
+# harness wrap. A local Ollama endpoint that hangs or dies should fail
+# fast, not eat 7 stacked retries with no timeout while pinning the GPU.
+# ---------------------------------------------------------------------------
+
+
+def test_max_retries_and_timeout_thread_into_retry_policy_env_var() -> None:
+    """Both fields set → ``HARNESS_OPENAI_AGENTS_RETRY_POLICY`` carries them."""
+    import json
+
+    spec = _make_spec(model="qwen14b-orchestrator", max_retries=1, timeout_per_request_s=120)
+    env = _build_openai_agents_sdk_spawn_env(spec)
+
+    payload = json.loads(env["HARNESS_OPENAI_AGENTS_RETRY_POLICY"])
+    assert payload["max_retries"] == 1
+    assert payload["timeout_per_request_s"] == 120.0
+
+
+def test_string_config_values_are_coerced() -> None:
+    """
+    Stringified YAML scalars (the real parser's ``executor.config`` shape)
+    parse the same as native int/float.
+
+    Failure means every real YAML deployment — where scalar config values
+    are always strings — silently fails to apply the override.
+    """
+    import json
+
+    spec = _make_spec(model="qwen14b-orchestrator", max_retries="1", timeout_per_request_s="120")
+    env = _build_openai_agents_sdk_spawn_env(spec)
+
+    payload = json.loads(env["HARNESS_OPENAI_AGENTS_RETRY_POLICY"])
+    assert payload["max_retries"] == 1
+    assert payload["timeout_per_request_s"] == 120.0
+
+
+def test_only_max_retries_set_keeps_default_timeout() -> None:
+    """Setting only ``max_retries`` leaves ``timeout_per_request_s`` at its default."""
+    import json
+
+    from omnigent.spec.types import RetryPolicy
+
+    spec = _make_spec(model="qwen14b-orchestrator", max_retries=1)
+    env = _build_openai_agents_sdk_spawn_env(spec)
+
+    payload = json.loads(env["HARNESS_OPENAI_AGENTS_RETRY_POLICY"])
+    assert payload["max_retries"] == 1
+    assert payload["timeout_per_request_s"] == RetryPolicy().timeout_per_request_s
+
+
+def test_no_retry_config_omits_retry_policy_env_var() -> None:
+    """
+    Unset ``max_retries`` / ``timeout_per_request_s`` omit the env var
+    entirely — backward compatible for every other openai-agents agent
+    that doesn't set these fields.
+    """
+    spec = _make_spec(model="qwen14b-orchestrator")
+    env = _build_openai_agents_sdk_spawn_env(spec)
+
+    assert "HARNESS_OPENAI_AGENTS_RETRY_POLICY" not in env
+
+
+def test_max_retries_invalid_type_raises() -> None:
+    """A non-numeric ``max_retries`` fails loud instead of silently no-op'ing."""
+    from omnigent.errors import OmnigentError
+
+    spec = _make_spec(model="qwen14b-orchestrator", max_retries="not-a-number")
+    with pytest.raises(OmnigentError, match="max_retries"):
+        _build_openai_agents_sdk_spawn_env(spec)
+
+
+def test_timeout_per_request_s_invalid_type_raises() -> None:
+    """A non-numeric ``timeout_per_request_s`` fails loud instead of silently no-op'ing."""
+    from omnigent.errors import OmnigentError
+
+    spec = _make_spec(model="qwen14b-orchestrator", timeout_per_request_s="soon")
+    with pytest.raises(OmnigentError, match="timeout_per_request_s"):
+        _build_openai_agents_sdk_spawn_env(spec)
+
+
+def test_max_retries_out_of_bounds_raises() -> None:
+    """
+    An out-of-bounds ``max_retries`` fails loud via ``RetryPolicy``'s own
+    validation (0..20), not a silently-ignored value.
+    """
+    from omnigent.errors import OmnigentError
+
+    spec = _make_spec(model="qwen14b-orchestrator", max_retries=100)
+    with pytest.raises(OmnigentError):
+        _build_openai_agents_sdk_spawn_env(spec)
+
+
+def test_timeout_per_request_s_non_positive_raises() -> None:
+    """A non-positive ``timeout_per_request_s`` fails loud via ``RetryPolicy`` validation."""
+    from omnigent.errors import OmnigentError
+
+    spec = _make_spec(model="qwen14b-orchestrator", timeout_per_request_s=0)
+    with pytest.raises(OmnigentError):
+        _build_openai_agents_sdk_spawn_env(spec)
+
+
+def test_max_retries_boolean_rejected() -> None:
+    """
+    A YAML ``true``/``false`` for ``max_retries`` is rejected rather than
+    silently interpreted as ``1``/``0`` (Python's ``bool`` is an ``int``
+    subclass).
+    """
+    from omnigent.errors import OmnigentError
+
+    spec = _make_spec(model="qwen14b-orchestrator", max_retries=True)
+    with pytest.raises(OmnigentError, match="max_retries"):
+        _build_openai_agents_sdk_spawn_env(spec)

@@ -80,6 +80,29 @@ authoritative approval surface; supported one-time tool approvals can also be
 mirrored into Chat cards, while persistent trust choices remain explicit Kiro
 TUI/flag actions. See `kiro-native-elicitation.md`.
 
+### OpenAI Agents SDK
+
+`harness: openai-agents` accepts a few harness-specific keys under
+`executor.config`:
+
+```yaml
+executor:
+  harness: openai-agents
+  model: qwen14b-orchestrator
+  config:
+    use_responses: false          # false forces /v1/chat/completions instead of /v1/responses
+    max_retries: 1                # bound retries against the model provider (default: 7)
+    timeout_per_request_s: 120    # per-request timeout in seconds (default: 120)
+```
+
+`max_retries` / `timeout_per_request_s` bound the underlying OpenAI SDK
+client's own retry/timeout behavior — same field names as `RetryPolicy`.
+Both are optional and default to the spec-wide `llm.retry` budget (itself
+defaulting to `max_retries: 7`, `timeout_per_request_s: 120`) when unset, so
+existing agents are unaffected. Set them low for a local/self-hosted endpoint
+(e.g. Ollama) where a hung or dead server should fail fast rather than eat
+several stacked retries — see `examples/batcave/config.yaml`.
+
 ### Antigravity (Gemini)
 
 `harness: antigravity` runs the agent through Google's
