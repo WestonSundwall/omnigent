@@ -20,7 +20,7 @@ spawn: true
 #
 # Pinned Ollama model tag: 'qwen14b-orchestrator'. This is a placeholder tag
 # pointing to your custom Modelfile in Ollama (with custom num_ctx configured;
-# see /mnt/c/Github/context/ollama-qwen-setup.md); adjust if your local Ollama
+# see this example's README.md "Prerequisites & Setup" section); adjust if your local Ollama
 # tag differs (e.g. 'qwen2.5:14b' or 'qwen14b-orchestrator:latest').
 executor:
   type: omnigent

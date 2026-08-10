@@ -29,11 +29,8 @@ Batcave writes no code directly — it plans the decomposition, isolates tasks i
 >
 > You **must** create a custom Ollama model with an expanded context window (e.g., 32k or 64k tokens) before running Batcave.
 >
-> Follow the complete step-by-step setup guide in:
-> - [`/mnt/c/Github/context/ollama-qwen-setup.md`](file:///mnt/c/Github/context/ollama-qwen-setup.md)
->
-> For background and architectural analysis, see:
-> - [`/mnt/c/Github/context/ollama-qwen-brain-feasibility.md`](file:///mnt/c/Github/context/ollama-qwen-brain-feasibility.md)
+> See the Modelfile snippet and `ollama create` command immediately below for the
+> minimal setup steps.
 
 Example Modelfile snippet:
 ```dockerfile
