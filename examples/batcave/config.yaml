@@ -14,18 +14,18 @@ description: >-
 # launch it via config_path.
 spawn: true
 
-# Orchestrator "brain": local Qwen-14B model running on Ollama via the
+# Orchestrator "brain": local Qwen3-14B model running on Ollama via the
 # openai-agents harness. The openai-agents harness speaks genuine OpenAI chat
 # completions and function calling directly to Ollama at /v1/chat/completions.
 #
-# Pinned Ollama model tag: 'qwen-14b-orchestrator'. This is a placeholder tag
+# Pinned Ollama model tag: 'qwen3-14b-orchestrator'. This is a placeholder tag
 # pointing to your custom Modelfile in Ollama (with custom num_ctx configured;
 # see /mnt/c/Github/context/ollama-qwen-setup.md); adjust if your local Ollama
 # tag differs. Use a hyphen after "qwen" so the pin is a local alias rather than
 # a catalog-looking vendor model id (lint_no_hardcoded_models).
 executor:
   type: omnigent
-  model: qwen-14b-orchestrator
+  model: qwen3-14b-orchestrator
   config:
     harness: openai-agents
     # Forces standard Chat Completions (/v1/chat/completions) rather than the
