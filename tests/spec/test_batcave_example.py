@@ -10,6 +10,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from omnigent.spec.parser import parse
+from omnigent.spec.types import ProviderAuth
 from omnigent.spec.validator import validate
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -27,6 +28,18 @@ def test_batcave_spec_parses_and_validates() -> None:
     assert spec.executor.config.get("harness") == "openai-agents"
     assert spec.executor.model == "qwen3-14b-orchestrator"
     assert str(spec.executor.config.get("use_responses")).lower() in {"false", "0"}
+
+    # Executor auth must explicitly pin the local 'ollama' provider by name.
+    # Without this, credential resolution falls through to whichever provider
+    # is marked 'default: true' for the openai family (e.g. a 'codex' CLI
+    # subscription entry), which the openai-agents harness cannot use for
+    # credentials — leaving the orchestrator brain with no OPENAI_API_KEY and
+    # failing at launch with "No provider credentials were configured...".
+    assert isinstance(spec.executor.auth, ProviderAuth), (
+        "Batcave's executor.auth must be a named provider pin (type: provider), "
+        f"got {spec.executor.auth!r}"
+    )
+    assert spec.executor.auth.name == "ollama"
 
     # Validation check
     result = validate(spec)

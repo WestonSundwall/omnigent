@@ -57,6 +57,28 @@ providers:
       api_key: ollama
 ```
 
+> [!IMPORTANT]
+> **Just adding the `ollama` entry above is not enough by itself.** Credential
+> resolution picks whichever provider is marked `default: true` for the
+> relevant family, and if your `~/.omnigent/config.yaml` also has another
+> `openai`-family provider marked default (e.g. a `codex` CLI subscription
+> entry from `omnigent setup`), that one wins over `ollama` — and a
+> subscription-kind provider has no gateway credentials to give the
+> `openai-agents` harness, so the launch fails with "No provider credentials
+> were configured...". This is why `examples/batcave/config.yaml`'s
+> `executor:` block explicitly pins the provider by name:
+>
+> ```yaml
+> executor:
+>   auth:
+>     type: provider
+>     name: ollama
+> ```
+>
+> An explicit `executor.auth` pin always wins over whatever else is marked
+> `default: true`, so Batcave's brain reliably routes to `ollama` regardless
+> of your other configured providers.
+
 ### 3. Sub-Agent CLIs
 
 Batcave delegates coding tasks to `cursor`, `claude_code`, and `agy`. Ensure the relevant CLIs are installed and on your `PATH`:

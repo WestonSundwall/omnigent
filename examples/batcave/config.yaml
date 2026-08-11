@@ -26,6 +26,16 @@ spawn: true
 executor:
   type: omnigent
   model: qwen3-14b-orchestrator
+  # Pins credential resolution to the 'ollama' entry under 'providers:' in
+  # ~/.omnigent/config.yaml. Without this, resolution falls through to
+  # whichever provider is marked 'default: true' for the openai family (e.g.
+  # a 'codex' CLI subscription entry), which the openai-agents harness cannot
+  # use for credentials — leaving it with no OPENAI_API_KEY and failing at
+  # launch. A named 'auth:' pin always wins, regardless of what else is
+  # marked default.
+  auth:
+    type: provider
+    name: ollama
   config:
     harness: openai-agents
     # Forces standard Chat Completions (/v1/chat/completions) rather than the
