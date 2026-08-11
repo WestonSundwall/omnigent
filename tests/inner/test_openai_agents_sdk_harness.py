@@ -89,6 +89,7 @@ def test_executor_factory_reads_databricks_profile_env(
         use_responses: bool = True,
         model: str | None = None,
         context_window: int | None = None,
+        retry_policy: Any = None,
         base_url_override: str | None = None,
         gateway_host: str | None = None,
         gateway_auth_command: str | None = None,
@@ -98,6 +99,7 @@ def test_executor_factory_reads_databricks_profile_env(
         captured["api_key"] = api_key
         captured["use_responses"] = use_responses
         captured["model"] = model
+        captured["retry_policy"] = retry_policy
         captured["base_url_override"] = base_url_override
         captured["gateway_host"] = gateway_host
         captured["gateway_auth_command"] = gateway_auth_command
@@ -115,6 +117,10 @@ def test_executor_factory_reads_databricks_profile_env(
     assert captured["gateway_auth_command"] == "printf token"
     # ``use_responses`` defaults True when env var absent.
     assert captured["use_responses"] is True
+    # No HARNESS_OPENAI_AGENTS_RETRY_POLICY set in this test → default policy.
+    from omnigent.spec.types import RetryPolicy
+
+    assert captured["retry_policy"] == RetryPolicy()
 
 
 def test_executor_factory_use_responses_default_true(
@@ -320,3 +326,97 @@ def test_executor_factory_no_env_returns_blank_config(
     assert captured["profile"] is None
     assert captured["model"] is None
     assert captured["use_responses"] is True
+
+
+# ---------------------------------------------------------------------------
+# HARNESS_OPENAI_AGENTS_RETRY_POLICY → retry_policy kwarg
+#
+# Motivated by the batcave GPU-hang incident: without this wiring the
+# executor always fell back to ``RetryPolicy()``'s baked-in default
+# regardless of what the spec (or executor.config) declared, so a hung
+# local Ollama generation ate 7 stacked SDK-default retries with no
+# per-request timeout.
+# ---------------------------------------------------------------------------
+
+
+def test_executor_factory_reads_retry_policy_env(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A JSON-encoded ``HARNESS_OPENAI_AGENTS_RETRY_POLICY`` decodes and threads
+    into the ``retry_policy`` kwarg."""
+    from omnigent.spec.types import RetryPolicy
+
+    policy = RetryPolicy(max_retries=1, timeout_per_request_s=120.0)
+    monkeypatch.setenv("HARNESS_OPENAI_AGENTS_RETRY_POLICY", policy.to_json())
+
+    captured: dict[str, Any] = {}
+
+    def _fake_init(self: Any, **kwargs: Any) -> None:
+        captured.update(kwargs)
+
+    with patch(
+        "omnigent.inner.openai_agents_sdk_harness.OpenAIAgentsSDKExecutor.__init__",
+        _fake_init,
+    ):
+        openai_agents_sdk_harness._build_openai_agents_sdk_executor()
+
+    assert captured["retry_policy"] == policy
+
+
+def test_executor_factory_missing_retry_policy_env_uses_default(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """No ``HARNESS_OPENAI_AGENTS_RETRY_POLICY`` → the executor's baked-in default."""
+    from omnigent.spec.types import RetryPolicy
+
+    monkeypatch.delenv("HARNESS_OPENAI_AGENTS_RETRY_POLICY", raising=False)
+
+    captured: dict[str, Any] = {}
+
+    def _fake_init(self: Any, **kwargs: Any) -> None:
+        captured.update(kwargs)
+
+    with patch(
+        "omnigent.inner.openai_agents_sdk_harness.OpenAIAgentsSDKExecutor.__init__",
+        _fake_init,
+    ):
+        openai_agents_sdk_harness._build_openai_agents_sdk_executor()
+
+    assert captured["retry_policy"] == RetryPolicy()
+
+
+def test_executor_factory_malformed_retry_policy_env_falls_back_to_default(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    Malformed JSON in ``HARNESS_OPENAI_AGENTS_RETRY_POLICY`` degrades to the
+    default policy with a warning rather than crashing the harness boot.
+    """
+    from omnigent.spec.types import RetryPolicy
+
+    monkeypatch.setenv("HARNESS_OPENAI_AGENTS_RETRY_POLICY", "{not valid json")
+
+    captured: dict[str, Any] = {}
+
+    def _fake_init(self: Any, **kwargs: Any) -> None:
+        captured.update(kwargs)
+
+    with patch(
+        "omnigent.inner.openai_agents_sdk_harness.OpenAIAgentsSDKExecutor.__init__",
+        _fake_init,
+    ):
+        openai_agents_sdk_harness._build_openai_agents_sdk_executor()
+
+    assert captured["retry_policy"] == RetryPolicy()
+
+
+def test_resolve_retry_policy_direct(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Unit test of ``_resolve_retry_policy()`` in isolation from executor construction."""
+    from omnigent.spec.types import RetryPolicy
+
+    monkeypatch.delenv("HARNESS_OPENAI_AGENTS_RETRY_POLICY", raising=False)
+    assert openai_agents_sdk_harness._resolve_retry_policy() == RetryPolicy()
+
+    policy = RetryPolicy(max_retries=2, timeout_per_request_s=45.0)
+    monkeypatch.setenv("HARNESS_OPENAI_AGENTS_RETRY_POLICY", policy.to_json())
+    assert openai_agents_sdk_harness._resolve_retry_policy() == policy

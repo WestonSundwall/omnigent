@@ -83,6 +83,23 @@ Env vars read at startup:
   default. An explicit env-var value still wins as the
   highest-priority switch, so bad specs fail loudly at the gateway
   instead of being silently rewritten.
+- ``HARNESS_OPENAI_AGENTS_RETRY_POLICY``: JSON-encoded
+  :class:`RetryPolicy` (from :meth:`RetryPolicy.to_json`),
+  written by the AP-side spawn-env builder
+  :func:`omnigent.runtime.workflow._build_openai_agents_sdk_spawn_env`
+  from ``spec.llm.retry`` with any
+  ``executor.config.max_retries`` /
+  ``executor.config.timeout_per_request_s`` overrides applied.
+  When set, the inner ``OpenAIAgentsSDKExecutor`` spreads
+  ``policy.openai.kwargs()`` (``max_retries``, ``timeout``) into
+  the ``AsyncOpenAI(...)`` client constructor. When unset, the
+  executor's default ``RetryPolicy()`` applies — the SDK's own
+  ``max_retries=7`` with no per-request timeout override. Mirrors
+  ``HARNESS_CLAUDE_SDK_RETRY_POLICY`` /
+  ``HARNESS_CODEX_RETRY_POLICY``. Motivated by the batcave
+  GPU-hang incident: a local Ollama endpoint that hangs or dies
+  should fail fast, not eat 7 stacked retries with no request
+  timeout while pinning the GPU.
 """
 
 from __future__ import annotations
@@ -95,6 +112,7 @@ from fastapi import FastAPI
 from omnigent.inner.executor import Executor
 from omnigent.inner.openai_agents_sdk_executor import OpenAIAgentsSDKExecutor
 from omnigent.runtime.harnesses._executor_adapter import ExecutorAdapter
+from omnigent.spec.types import RetryPolicy
 
 _logger = logging.getLogger(__name__)
 
@@ -107,6 +125,7 @@ _ENV_GATEWAY_HOST = "HARNESS_OPENAI_AGENTS_GATEWAY_HOST"
 _ENV_USE_RESPONSES = "HARNESS_OPENAI_AGENTS_USE_RESPONSES"
 _ENV_GATEWAY_BASE_URL = "HARNESS_OPENAI_AGENTS_GATEWAY_BASE_URL"
 _ENV_GATEWAY_AUTH_COMMAND = "HARNESS_OPENAI_AGENTS_GATEWAY_AUTH_COMMAND"
+_ENV_RETRY_POLICY = "HARNESS_OPENAI_AGENTS_RETRY_POLICY"
 # Direct OpenAI-compatible API key set when the agent spec declares
 # executor.auth: {type: api_key, api_key: …}. Takes precedence over
 # ambient OPENAI_API_KEY in the caller's environment.
@@ -172,6 +191,34 @@ def _parse_truthy(env_var: str, default: bool) -> bool:
     return raw in _TRUTHY_STRINGS
 
 
+def _resolve_retry_policy() -> RetryPolicy:
+    """
+    Resolve the inner-executor :class:`RetryPolicy` from env config.
+
+    Reads :data:`_ENV_RETRY_POLICY` and delegates to
+    :meth:`RetryPolicy.from_json`. Falls back to
+    ``RetryPolicy()`` (defaults) when missing — Omnigent omits the
+    env var when the effective policy matches defaults. Validation/parse
+    errors degrade to the default policy with a warning log rather than
+    crash, matching the claude-sdk / codex wraps' behavior.
+
+    :returns: A :class:`RetryPolicy` to hand to
+        :class:`OpenAIAgentsSDKExecutor`.
+    """
+    raw = os.environ.get(_ENV_RETRY_POLICY, "").strip()
+    if not raw:
+        return RetryPolicy()
+    try:
+        return RetryPolicy.from_json(raw)
+    except ValueError as exc:
+        _logger.warning(
+            "%s could not be parsed (%s); falling back to default RetryPolicy",
+            _ENV_RETRY_POLICY,
+            exc,
+        )
+        return RetryPolicy()
+
+
 def _build_openai_agents_sdk_executor() -> Executor:
     """
     Construct an :class:`OpenAIAgentsSDKExecutor` from env-var
@@ -215,6 +262,7 @@ def _build_openai_agents_sdk_executor() -> Executor:
         api_key=api_key,
         use_responses=use_responses,
         model=model,
+        retry_policy=_resolve_retry_policy(),
         base_url_override=os.environ.get(_ENV_GATEWAY_BASE_URL) or None,
         gateway_host=os.environ.get(_ENV_GATEWAY_HOST) or None,
         gateway_auth_command=os.environ.get(_ENV_GATEWAY_AUTH_COMMAND) or None,

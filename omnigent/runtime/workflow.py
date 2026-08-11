@@ -1720,6 +1720,74 @@ def _config_flag_is_true(value: object) -> bool:
     return str(value).strip().lower() in {"1", "true", "yes"}
 
 
+def _resolve_openai_agents_retry_policy(spec: AgentSpec) -> RetryPolicy:
+    """
+    Resolve the effective :class:`RetryPolicy` for the openai-agents harness.
+
+    Layered on top of the spec-wide budget shared with claude-sdk / codex /
+    pi (:func:`_resolve_retry_policy`, i.e. ``spec.llm.retry``):
+    ``executor.config.max_retries`` / ``executor.config.timeout_per_request_s``
+    — the same field names :class:`RetryPolicy` already uses — override it for
+    this harness only, so a single agent can tune its own budget without a
+    spec-wide ``llm.retry`` block. Motivated by the batcave GPU-hang incident:
+    the openai-agents harness talking to a local Ollama endpoint had no way
+    to bound retries/timeout, so a hung generation on a dead server pinned
+    the GPU through 7 stacked SDK-default retries with no per-request
+    timeout.
+
+    :param spec: The agent spec.
+    :returns: A :class:`RetryPolicy` — ``spec.llm.retry`` (or
+        ``RetryPolicy()`` defaults) with any ``executor.config`` overrides
+        applied. Callers thread this through :func:`_serialize_retry_policy`,
+        which omits the env var entirely when the result matches
+        ``RetryPolicy()`` defaults.
+    :raises OmnigentError: If ``executor.config.max_retries`` /
+        ``.timeout_per_request_s`` are present but not numeric, or the
+        merged policy fails :class:`RetryPolicy`'s own bounds validation
+        (0..20 retries, timeout > 0).
+    """
+    base = _resolve_retry_policy(spec) or RetryPolicy()
+    config = spec.executor.config
+    overrides: dict[str, Any] = {}  # type: ignore[explicit-any]
+    if "max_retries" in config:
+        raw_max_retries = config["max_retries"]
+        if isinstance(raw_max_retries, bool) or not isinstance(raw_max_retries, (int, float, str)):
+            raise OmnigentError(
+                f"executor.config.max_retries must be an integer, got {raw_max_retries!r}",
+                code=ErrorCode.INVALID_INPUT,
+            )
+        try:
+            overrides["max_retries"] = int(raw_max_retries)
+        except (TypeError, ValueError) as exc:
+            raise OmnigentError(
+                f"executor.config.max_retries must be an integer, got {raw_max_retries!r}",
+                code=ErrorCode.INVALID_INPUT,
+            ) from exc
+    if "timeout_per_request_s" in config:
+        raw_timeout = config["timeout_per_request_s"]
+        if raw_timeout is None:
+            overrides["timeout_per_request_s"] = None
+        elif isinstance(raw_timeout, bool) or not isinstance(raw_timeout, (int, float, str)):
+            raise OmnigentError(
+                f"executor.config.timeout_per_request_s must be a number, got {raw_timeout!r}",
+                code=ErrorCode.INVALID_INPUT,
+            )
+        else:
+            try:
+                overrides["timeout_per_request_s"] = float(raw_timeout)
+            except (TypeError, ValueError) as exc:
+                raise OmnigentError(
+                    f"executor.config.timeout_per_request_s must be a number, got {raw_timeout!r}",
+                    code=ErrorCode.INVALID_INPUT,
+                ) from exc
+    if not overrides:
+        return base
+    try:
+        return replace(base, **overrides)
+    except ValueError as exc:
+        raise OmnigentError(str(exc), code=ErrorCode.INVALID_INPUT) from exc
+
+
 def _build_openai_agents_sdk_spawn_env(spec: AgentSpec) -> dict[str, str]:
     """
     Build the env-var dict the openai-agents harness wrap reads.
@@ -1727,7 +1795,13 @@ def _build_openai_agents_sdk_spawn_env(spec: AgentSpec) -> dict[str, str]:
     Maps spec.executor fields → the ``HARNESS_OPENAI_AGENTS_*``
     env vars defined in
     ``omnigent/inner/openai_agents_sdk_harness.py``. Threads
-    model + auth + use_responses.
+    model + auth + use_responses + retry policy.
+
+    ``executor.config.max_retries`` / ``executor.config.timeout_per_request_s``
+    bound the OpenAI SDK client's retry budget and per-request timeout —
+    see :func:`_resolve_openai_agents_retry_policy`. Unset means the
+    spec-wide ``llm.retry`` budget applies (falling back further to the
+    SDK's own defaults: ``max_retries=7``, no request timeout).
 
     Auth resolution order (highest priority first):
 
@@ -1755,6 +1829,17 @@ def _build_openai_agents_sdk_spawn_env(spec: AgentSpec) -> dict[str, str]:
     model = _resolve_spec_model(spec)
     if model is not None:
         env["HARNESS_OPENAI_AGENTS_MODEL"] = model
+
+    # Thread the effective RetryPolicy through so the harness's OpenAI SDK
+    # client bounds max_retries/timeout instead of always taking the SDK's
+    # library defaults (max_retries=7, no request timeout) — see
+    # :func:`_resolve_openai_agents_retry_policy`. Mirrors the
+    # claude-sdk / codex HARNESS_*_RETRY_POLICY pattern below. Omitted when
+    # the effective policy matches RetryPolicy() defaults (see
+    # :func:`_serialize_retry_policy`).
+    retry_payload = _serialize_retry_policy(_resolve_openai_agents_retry_policy(spec))
+    if retry_payload is not None:
+        env["HARNESS_OPENAI_AGENTS_RETRY_POLICY"] = retry_payload
 
     # ── Auth resolution ────────────────────────────────────────────────
     # Priority: generic provider → spec.executor.auth → global config auth →

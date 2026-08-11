@@ -1729,6 +1729,70 @@ def test_get_openai_client_no_profile_honors_env_vars(monkeypatch):
     assert "http_client" not in captured
 
 
+def test_get_openai_client_retry_policy_threads_max_retries_and_timeout(monkeypatch):
+    """A configured ``RetryPolicy`` spreads ``max_retries``/``timeout`` into
+    the ``AsyncOpenAI(...)`` constructor.
+
+    Regression for the batcave GPU-hang incident: without this, the OpenAI
+    SDK client always took the library defaults (``max_retries=7``, no
+    request timeout) no matter what the spec / executor.config declared, so
+    a hung local Ollama generation could pin the GPU through 7 stacked
+    retries.
+
+    :param monkeypatch: Pytest monkeypatch fixture.
+    """
+    from omnigent.inner.openai_agents_sdk_executor import _get_openai_async_client
+    from omnigent.spec.types import RetryPolicy
+
+    monkeypatch.setenv("OPENAI_BASE_URL", "http://localhost:11434/v1")
+    monkeypatch.setenv("OPENAI_API_KEY", "ollama")
+
+    captured: dict[str, Any] = {}
+
+    class _StubAsyncOpenAI:
+        def __init__(self, **kwargs):
+            captured.update(kwargs)
+
+    import openai as _openai_mod
+
+    with patch.object(_openai_mod, "AsyncOpenAI", _StubAsyncOpenAI, create=True):
+        _get_openai_async_client(
+            retry_policy=RetryPolicy(max_retries=1, timeout_per_request_s=120.0)
+        )
+
+    assert captured["max_retries"] == 1
+    assert captured["timeout"] == 120.0
+
+
+def test_get_openai_client_no_retry_policy_uses_sdk_defaults(monkeypatch):
+    """
+    ``retry_policy=None`` falls back to ``RetryPolicy()`` defaults
+    (``max_retries=7``), preserving today's behavior for agents that don't
+    configure retry/timeout.
+
+    :param monkeypatch: Pytest monkeypatch fixture.
+    """
+    from omnigent.inner.openai_agents_sdk_executor import _get_openai_async_client
+    from omnigent.spec.types import RetryPolicy
+
+    monkeypatch.setenv("OPENAI_BASE_URL", "https://env-host.example.com/v1")
+    monkeypatch.setenv("OPENAI_API_KEY", "env-key")
+
+    captured: dict[str, Any] = {}
+
+    class _StubAsyncOpenAI:
+        def __init__(self, **kwargs):
+            captured.update(kwargs)
+
+    import openai as _openai_mod
+
+    with patch.object(_openai_mod, "AsyncOpenAI", _StubAsyncOpenAI, create=True):
+        _get_openai_async_client(retry_policy=None)
+
+    assert captured["max_retries"] == RetryPolicy().max_retries
+    assert captured["timeout"] == RetryPolicy().timeout_per_request_s
+
+
 def test_get_openai_client_model_service_without_provider_fails_loudly(monkeypatch):
     """A model-service name alone does not imply ambient Databricks routing.
 
